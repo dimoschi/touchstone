@@ -41,7 +41,7 @@ Apply the Decision Policy in `SKILL.md` to the output. The PHP module emits the 
 
 ## Performance
 
-The configured PHPUnit suite runs **twice** (baseline + current). On a large Laravel app this can be slow. Scope the suite via:
+The configured PHPUnit suite runs **twice** (baseline + current), unless the change only deletes PHP files, which runs it in neither phase. On a large Laravel app this can be slow. Scope the suite via:
 
 ```bash
 PHPUNIT_ARGS="--testsuite=Unit" crap-check.sh

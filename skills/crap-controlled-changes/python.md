@@ -126,7 +126,7 @@ CRAP_PY_PROJECT_DIR="services/api services/worker" crap-check.sh
 
 ## Performance
 
-The configured pytest suite runs **twice** (baseline + current). Scope it via:
+The configured pytest suite runs **twice** (baseline + current), once per project that holds a changed file the change keeps. A project whose changed files were all deleted is not tested, and a change that only deletes Python files runs no tests. Scope the suite via:
 
 ```bash
 CRAP_PY_PYTEST_ARGS="tests/unit -k somepattern" crap-check.sh

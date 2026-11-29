@@ -38,6 +38,15 @@ if [ "${#CHANGED[@]}" -eq 0 ] || [ -z "${CHANGED[0]}" ]; then
   exit 0
 fi
 
+# Rows are built only for files the current tree holds, and the baseline is
+# read only as a lookup for those rows, so a change that only deletes files has
+# nothing to run the suite for in either phase.
+SURVIVING=()
+for f in "${CHANGED[@]}"; do
+  [ -f "$f" ] && SURVIVING+=("$f")
+done
+[ "${#SURVIVING[@]}" -gt 0 ] || exit 0
+
 PHPUNIT_BIN="${PHPUNIT_BIN:-vendor/bin/phpunit}"
 PHPUNIT_ARGS_STR="${PHPUNIT_ARGS:-}"
 
