@@ -140,6 +140,12 @@ turns a complexity/coverage pair into a status. `lib/classify_rows.py` joins the
 baseline and current measurements and prints the report rows. Both are shared by
 all three language modules.
 
+Rows come from the current measurement alone: the baseline is only a lookup by
+function id, for the new/worsened tag. A deleted file's baseline row is never
+read, so no module runs tests for one at HEAD. Go and Python measure, in both
+phases, only the changed files the current tree holds. PHP's suite is not scoped
+by file, so it skips both runs only when the change deletes every changed file.
+
 They used to be an awk program inside each of `crap-check-go.sh`,
 `crap-check-php.sh` and `crap-check-python.sh`, plus a fourth copy in
 `test/run-php.sh` which meant that suite verified its own replica rather than

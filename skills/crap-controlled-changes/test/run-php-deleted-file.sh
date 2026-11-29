@@ -7,9 +7,8 @@
 # check turned it into exit 4 and refused the commit. Both remedies that refusal
 # prints ask for coverage of a file that no longer exists.
 #
-# The Python module already filters per phase (crap-check-python.sh's measure()
-# keeps only paths that are still files), and per phase is the right scope: the
-# baseline tree is at HEAD, where the deleted file does still exist.
+# A deleted file has no current row, so its baseline row would never be read: a
+# change that only deletes PHP files runs the suite in neither phase.
 #
 # phpunit is stubbed, so this needs neither php nor a vendor tree.
 
@@ -22,7 +21,8 @@ STUBS="$(mktemp -d)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$STUBS" "$WORK"' EXIT
 
-printf '#!/bin/sh\nexit 0\n' > "$STUBS/phpunit"
+printf '#!/bin/sh\necho run >> "%s/runs"\nexit 0\n' "$WORK" > "$STUBS/phpunit"
+: > "$WORK/runs"
 chmod +x "$STUBS/phpunit"
 
 failures=0
@@ -63,11 +63,7 @@ printf '%s\n' "$OUT" | sed 's/^/    | /'
 check "a staged deletion does not exit 4" "$RC" "0"
 check "the deleted path is not reported as unmeasurable" \
   "$(printf '%s' "$OUT" | grep -c 'FAILED TO MEASURE' || true)" "0"
-# The filter is per phase, not global: the baseline tree is stashed back to
-# HEAD, where the file still exists, so its baseline note must survive. Losing
-# it would mean the filter had been applied once for both phases.
-check "the baseline phase still accounts for it" \
-  "$(printf '%s' "$OUT" | grep -c 'baseline (HEAD) Clover report has no data' || true)" "1"
+check "phpunit never ran" "$(wc -l < "$WORK/runs" | tr -d ' ')" "0"
 
 echo ""
 if [ "$failures" -eq 0 ]; then

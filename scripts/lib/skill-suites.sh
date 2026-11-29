@@ -29,7 +29,7 @@ shopt -s nullglob
 
 NEEDS_OTHER_TOOLCHAIN=(run-mutation-php-live.sh run-mutation-python.sh run-python-e2e.sh
   run-python-subproject.sh run-python-multiproject.sh run-python-root-project.sh
-  run-python-baseline-unmeasured.sh)
+  run-python-baseline-unmeasured.sh run-python-baseline-deleted.sh)
 
 select_suites() {
   local want="$1"

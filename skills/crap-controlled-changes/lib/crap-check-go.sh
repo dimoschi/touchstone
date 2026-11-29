@@ -59,6 +59,13 @@ if [ "${#CHANGED[@]}" -eq 0 ] || [ -z "${CHANGED[0]}" ]; then
   exit 0
 fi
 
+# Rows are built only for files the current tree holds, and the baseline is
+# read only as a lookup for those rows, so neither phase measures a deleted file.
+SURVIVING=()
+for f in "${CHANGED[@]}"; do
+  [ -f "$f" ] && SURVIVING+=("$f")
+done
+
 command -v go >/dev/null || { echo "crap-check: go not on PATH" >&2; exit 2; }
 
 . "$SKILL_LIB/tool-versions.sh"
@@ -391,7 +398,7 @@ score_module() {
 measure() {
   local out="$1" phase="$2" root="${3:-$REPO_ROOT}"
   local existing=() f
-  for f in "${CHANGED[@]}"; do
+  for f in ${SURVIVING[@]+"${SURVIVING[@]}"}; do
     if [ -f "$root/$f" ]; then existing+=("$f"); fi
   done
   : > "$out"
@@ -508,14 +515,9 @@ else
 fi
 
 GOCOGNIT_OVER="$(python3 "$SKILL_LIB/thresholds.py" --repo-root "$REPO_ROOT" --show cognitive)"
-COGNIT_FILES=()
-for f in "${CHANGED[@]}"; do
-  [ -f "$f" ] && COGNIT_FILES+=("$f")
-done
-
-if [ "${#COGNIT_FILES[@]}" -gt 0 ]; then
+if [ "${#SURVIVING[@]}" -gt 0 ]; then
   COGNIT_STATUS=0
-  COGNIT_OUT="$(go run github.com/uudashr/gocognit/cmd/gocognit@latest -over "$GOCOGNIT_OVER" "${COGNIT_FILES[@]}" 2>"$RAW_ERR")" || COGNIT_STATUS=$?
+  COGNIT_OUT="$(go run github.com/uudashr/gocognit/cmd/gocognit@latest -over "$GOCOGNIT_OVER" "${SURVIVING[@]}" 2>"$RAW_ERR")" || COGNIT_STATUS=$?
   if [ "$COGNIT_STATUS" -ne 0 ]; then
     echo "crap-check: cognitive complexity unavailable (gocognit exit $COGNIT_STATUS); advisory only, CRAP table above still stands." >&2
     tail -n 5 "$RAW_ERR" | sed 's/^/  /' >&2

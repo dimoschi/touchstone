@@ -65,6 +65,14 @@ if [ "${#CHANGED[@]}" -eq 0 ] || [ -z "${CHANGED[0]}" ]; then
   exit 0
 fi
 
+# Read before the baseline stash puts HEAD's files back. Rows are built only
+# for files the current tree holds, and the baseline is read only as a lookup
+# for those rows, so neither phase measures a deleted file.
+SURVIVING=() f=
+for f in "${CHANGED[@]}"; do
+  [ -f "$f" ] && SURVIVING+=("$f")
+done
+
 command -v python3 >/dev/null || { echo "crap-check[python]: python3 required" >&2; exit 2; }
 pinned_ready "crap-check[python]" crapper CRAP_CRAPPER_RUN "${CRAP_CRAPPER_RUN:-}" || exit 2
 
@@ -304,7 +312,7 @@ measure_dir() {
 measure() {
   local out_tsv="$1" phase="$2" unmeasured_out="$3"
   local existing=() f
-  for f in "${CHANGED[@]}"; do
+  for f in ${SURVIVING[@]+"${SURVIVING[@]}"}; do
     [ -f "$f" ] && existing+=("$f")
   done
   : > "$out_tsv"
@@ -407,13 +415,9 @@ if [ -n "$CLASSIFIED" ]; then
   printf '%s\n' "$CLASSIFIED"
 fi
 
-COGNIT_FILES=() f=
-for f in "${CHANGED[@]}"; do
-  [ -f "$f" ] && COGNIT_FILES+=("$f")
-done
-if [ "${#COGNIT_FILES[@]}" -gt 0 ]; then
+if [ "${#SURVIVING[@]}" -gt 0 ]; then
   COMPLEXIPY_OVER="$(python3 "$SKILL_LIB/thresholds.py" --repo-root "$PWD" --show cognitive)"
-  COGNIT_OUT="$($CRAP_PY_COMPLEXIPY -mx "$COMPLEXIPY_OVER" -f -C no "${COGNIT_FILES[@]}" 2>/dev/null \
+  COGNIT_OUT="$($CRAP_PY_COMPLEXIPY -mx "$COMPLEXIPY_OVER" -f -C no "${SURVIVING[@]}" 2>/dev/null \
     | grep -E '^[[:space:]]*-[[:space:]]' || true)"
   clean_artifacts
   if [ -n "$COGNIT_OUT" ]; then
