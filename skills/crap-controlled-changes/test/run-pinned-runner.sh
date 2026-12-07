@@ -67,9 +67,9 @@ check "uv on PATH is enough" "$rc" "0"
 echo "pinned_run"
 export UV_ARGS="$WORK/uv-args"
 pinned "$STUBS:$NOUV" pinned_run dryer abc123 "" /lib/dup_scan.py --root /r
-check "uv is asked for an isolated, projectless, pinned environment" \
+check "uv is asked for an isolated, projectless, pinned environment, the tools' parser pack pinned too" \
       "$(tr '\n' ' ' < "$UV_ARGS")" \
-      "run --isolated --no-project --quiet --python >=3.11 --with dryer @ git+https://github.com/unclebob/dryer@abc123 python3 /lib/dup_scan.py --root /r "
+      "run --isolated --no-project --quiet --python >=3.11 --with dryer @ git+https://github.com/unclebob/dryer@abc123 --with tree-sitter-language-pack==1.29.0 python3 /lib/dup_scan.py --root /r "
 out="$(pinned "$NOUV" pinned_run dryer abc123 "echo launched" /lib/dup_scan.py --root /r 2>&1)"
 check "an override runs in uv's place, script and arguments after it" \
       "$out" "launched /lib/dup_scan.py --root /r"

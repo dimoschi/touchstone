@@ -77,7 +77,7 @@ nothing. `--accept` and `--mark-scored` are user-approved overrides, not agent m
 Go and Python complexity comes from unclebob/crapper, and duplication from
 unclebob/dryer. Neither has a release, so both are pinned by commit SHA in
 `lib/tool-versions.sh` and run by `lib/uv-pinned.sh` as `uv run --isolated --no-project`
-with the package installed from that commit. `--isolated` gives uv a throwaway
+with the package installed from that commit and their parser dependency, tree-sitter-language-pack, pinned beside it. `--isolated` gives uv a throwaway
 environment instead of the target project's `.venv`, and `--no-project` stops it
 reading the project's `pyproject.toml`, so nothing is installed into or written
 under the repo being measured.

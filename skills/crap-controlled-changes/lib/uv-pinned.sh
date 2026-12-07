@@ -13,6 +13,9 @@
 # tool without a network; set to a real value it is also what the baseline cache
 # and the ledger fingerprint record, so a different tool never reads as the same.
 
+UV_PINNED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$UV_PINNED_LIB/tool-versions.sh"
+
 # pinned_ready <gate> <tool> <override-variable> <override>: 0 when pinned_run can
 # run, otherwise says why on stderr and returns 2.
 pinned_ready() {
@@ -37,10 +40,9 @@ pinned_run() {
     return
   fi
   uv run --isolated --no-project --quiet --python '>=3.11' \
-    --with "$tool @ git+https://github.com/unclebob/$tool@$sha" python3 "$@"
+    --with "$tool @ git+https://github.com/unclebob/$tool@$sha" \
+    --with "tree-sitter-language-pack==$TREE_SITTER_LANGUAGE_PACK_VERSION_DEFAULT" python3 "$@"
 }
-
-UV_PINNED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # crapper_spans <gate> <root> <out> <file>...: lib/crapper_spans.py's rows for those
 # repo-relative files, written to <out>. When crapper cannot be run, says why on
