@@ -123,7 +123,7 @@ def _emit_rows(blocks, changed, unmeasured, cov):
     for rel, name, cc, lineno in blocks:
         if rel not in changed or rel in unmeasured:
             continue
-        pct = cov.get(rel, {}).get(lineno, 0.0)
+        pct = cov[rel].get(lineno, 0.0)
         sys.stdout.write(f"{rel}::{name}\t{cc}\t{pct:.1f}\t{crap(cc, pct):.1f}\n")
 
 

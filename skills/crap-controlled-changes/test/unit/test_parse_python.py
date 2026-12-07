@@ -222,6 +222,12 @@ def test_emit_rows_keeps_scanning_past_an_unchanged_block(capsys):
     assert capsys.readouterr().out == "mod.py::f\t2\t100.0\t2.0\n"
 
 
+def test_emit_rows_scores_a_function_coverage_did_not_list_at_zero(capsys):
+    blocks = [("mod.py", "f", 2, 1), ("mod.py", "g", 3, 9)]
+    parse_python._emit_rows(blocks, {"mod.py"}, set(), {"mod.py": {1: 100.0}})
+    assert capsys.readouterr().out == "mod.py::f\t2\t100.0\t2.0\nmod.py::g\t3\t0.0\t12.0\n"
+
+
 def test_emit_rows_keeps_scanning_past_an_unmeasured_block(capsys):
     blocks = [("unmeasured.py", "g", 3, 1), ("mod.py", "f", 2, 1)]
     parse_python._emit_rows(

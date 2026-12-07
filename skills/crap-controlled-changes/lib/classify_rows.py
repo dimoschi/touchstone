@@ -57,12 +57,9 @@ def parse_spans(text, layout):
     """{function id: row} from lib/crapper_spans.py's rows: complexity, no coverage."""
     rows = {}
     for line in text.splitlines():
-        fields = line.split("\t")
-        if len(fields) < 6:
-            continue
-        file, cc, name = fields[0], fields[3], fields[4]
+        file, _start, _end, cc, name, _package = line.split("\t")
         fid = name if LAYOUTS[layout]["packaged"] else f"{file}::{name}"
-        rows[fid] = {"id": fid, "cc": cc}
+        rows[fid] = {"cc": cc}
     return rows
 
 
