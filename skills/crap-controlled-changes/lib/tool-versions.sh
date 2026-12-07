@@ -17,3 +17,7 @@ DEADCODE_VERSION_DEFAULT=v0.49.0
 # in for a version. Both run through lib/uv-pinned.sh.
 CRAPPER_SHA_DEFAULT=6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d
 DRYER_SHA_DEFAULT=66ff6d21a42c04afcad89c78a80066176d1294b0
+# Both tools read source through tree-sitter-language-pack and leave it unpinned, so
+# a pinned commit alone did not hold them still: its 2.0.0 release removed an import
+# crapper makes, and every Go and Python CRAP check exited 2.
+TREE_SITTER_LANGUAGE_PACK_VERSION_DEFAULT=1.29.0
