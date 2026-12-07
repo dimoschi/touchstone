@@ -9,7 +9,7 @@
 #
 # Exit codes: 0 gate green (COMMIT_OK), 1 gate red (see NEXT_ACTION),
 # 2 setup problem, 5 nothing staged but the branch carries unscored source.
-# Modules add: 3 stash restore failed, 4 could not measure.
+# Modules add: 3 stash restore failed (PHP only), 4 could not measure.
 #
 # crap-check.sh --accept '<function-id>' records a user-approved score after
 # a SURFACE_TO_USER directive; only run it on explicit user approval.
@@ -66,7 +66,7 @@ if [ "${1:-}" = "--accept" ]; then
 fi
 
 # These excludes control *selection* (what gets scored) only. They have no
-# bearing on the baseline stash: an excluded file still sits in the working
+# bearing on PHP's baseline stash: an excluded file still sits in the working
 # tree during the baseline phase and still has to compile. See lib/ignored-files.sh.
 #
 # The marker's own exempt patterns apply here too, not only to the unsupported-

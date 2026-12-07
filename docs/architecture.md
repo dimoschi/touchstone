@@ -50,7 +50,7 @@ All four gates use the same codes. Do not invent new ones.
 | 0 | green |
 | 1 | red, findings to act on |
 | 2 | setup problem (missing tool, not a repo, unsupported language) |
-| 3 | stash restore failed (CRAP language modules only) |
+| 3 | stash restore failed (the PHP CRAP module only) |
 | 4 | could not measure |
 | 5 | unscored source on the branch (`crap-check.sh`), or unrecorded paths (`--verify`) |
 

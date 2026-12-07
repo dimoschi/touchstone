@@ -43,11 +43,11 @@ The dispatcher detects staged `.py` files (excluding `test_*.py`, `*_test.py`,
 `tests/**`, and `conftest.py`) and invokes `lib/crap-check-python.sh`. That
 module:
 
-1. Stashes any other working-tree changes.
-2. Runs the test suite under coverage and crapper's function spans against HEAD (baseline).
-3. Restores your working tree.
-4. Re-runs both against the staged changes (current).
-5. Joins per function by `(file, start_line)` (`lib/parse_python.py`), classifies
+1. Runs the test suite under coverage, and crapper's function spans, on the
+   working tree, once.
+2. Runs crapper on HEAD's copy of each changed file, read from git, for the
+   new/worsened/unchanged tag. HEAD's suite is not run.
+3. Joins per function by `(file, start_line)` (`lib/parse_python.py`), classifies
    with the same thresholds Go and PHP use, and prints one row per changed
    function/method:
 
@@ -156,16 +156,18 @@ CRAP_PY_PYTEST_ARGS="tests/unit -k somepattern" crap-check.sh
    CRAP_REPO_ROOT="$PWD" CRAP_CHANGED_FILES="$(git diff --name-only --cached -- '*.py')" \
      python3 lib/parse_python.py cur-spans.tsv cur-cov.json
    ```
-3. For a baseline at HEAD, stash first (`git stash push --include-untracked`),
-   repeat step 2, then `git stash pop`.
-4. Compare per `<relpath>::<name>`. Apply thresholds: <=6 OK, (6, 8] SOFT, >8
+3. For HEAD's complexity, run crapper on HEAD's copies
+   (`git show HEAD:path/to/changed1.py`) in a scratch directory with the same
+   relative paths.
+4. Compare per `<relpath>::<name>`: a function is new if HEAD lacks it,
+   worsened if its complexity rose, else unchanged. Apply thresholds: <=6 OK, (6, 8] SOFT, >8
    HARD, each of them the repo's to change in `.crap-gated` (see SKILL.md). If
    the function is new or worsened and is undertested for its complexity, the
    status is `NEEDS_TESTS` regardless of CRAP, add tests first, do not
    refactor. The requirement is derived from the hard cap, about 18% at the
    default of 8.
 
-The helper exists to keep the stash dance, the join, and the artifact cleanup
+The helper exists to keep HEAD's copies, the join, and the artifact cleanup
 (`.complexipy_cache/`, `.coverage`) out of your hands.
 
 ## Mutation setup (Signal C)
@@ -204,7 +206,7 @@ change your suite cannot detect.
 ## Caveats and known gaps (prototype)
 
 - A changed file that is **never imported by any test** produces no coverage
-  data at all. In the current phase that is could-not-measure: the run exits 4
+  data at all. That is could-not-measure: the run exits 4
   and names the file rather than reporting a false `coverage=0.0%`. Import it
   from at least the unit suite. (Same blind spot Go's `_test.go`-only coverage
   and PHP's class-named tests have; here it refuses instead of scoring it.)

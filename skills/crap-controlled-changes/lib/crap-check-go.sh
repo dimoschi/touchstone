@@ -22,8 +22,8 @@
 #
 # go test stops a package's tests after 10 minutes by default, which a suite
 # that needs live services passes on a quiet machine and fails beside other test
-# runs. The gate asks for GO_TEST_TIMEOUT instead, unless the command names its
-# own -timeout.
+# runs. The gate asks for GO_TEST_TIMEOUT instead, unless the command or GOFLAGS
+# names its own -timeout.
 #
 # CRAP_CRAPPER_RUN replaces the launcher crapper runs through (see
 # lib/uv-pinned.sh); it exists for the suites here, which run without a network.
@@ -74,7 +74,7 @@ gen_coverage() {
   local dir="$1" prof="$2" status=0 cmd="$GO_TEST_COMMAND" pkgs
   shift 2
   [ -n "$cmd" ] || cmd='go test {packages}'
-  case "$cmd" in *-timeout*) ;; *) cmd="$cmd -timeout=$GO_TEST_TIMEOUT" ;; esac
+  case "$cmd $(cd "$dir" && go env GOFLAGS)" in *-timeout*) ;; *) cmd="$cmd -timeout=$GO_TEST_TIMEOUT" ;; esac
   pkgs="$(printf '%q ' "$@")"
   cmd="${cmd//\{packages\}/${pkgs% }}"
   ( cd "$dir" && eval "$cmd" -coverprofile="$prof" -covermode=set ) \
@@ -186,15 +186,16 @@ pkg_pattern() {
 #   <pkg>.<func> <pkg> <complexity> <coverage> <crap>
 # per function to $out. Returns $EXIT_UNMEASURABLE when `go list` fails and 2
 # when crapper does. Changed files the coverage profile has no block for are
-# appended to $UNPROFILED.
+# appended to $UNPROFILED, and the files that got rows to $SCORED.
 score_module() {
   local out="$1" mod="$2" prof="$3" patterns_file="$4"
   shift 4
-  local patterns=() built spans unprofiled modpath status=0
+  local patterns=() built spans unprofiled scored modpath status=0
   read_lines patterns < "$patterns_file"
   built="$(mktemp)"
   spans="$(mktemp)"
   unprofiled="$(mktemp)"
+  scored="$(mktemp)"
 
   # Which of the changed files the default build includes. A file a build
   # constraint leaves out (another GOOS, an ignore tag) has no block in the
@@ -214,10 +215,12 @@ score_module() {
   if [ "$status" -eq 0 ]; then
     modpath="$(python3 "$SKILL_LIB/go_modules.py" modpath "$mod")"
     python3 "$SKILL_LIB/parse_gocover.py" "$spans" "$prof" "$modpath" "$mod" \
-      --root "$REPO_ROOT" --built "$built" --unmeasured-out "$unprofiled" >> "$out" || status=$?
+      --root "$REPO_ROOT" --built "$built" --unmeasured-out "$unprofiled" \
+      --scored-out "$scored" >> "$out" || status=$?
     cat "$unprofiled" >> "$UNPROFILED"
+    cat "$scored" >> "$SCORED"
   fi
-  rm -f "$built" "$spans" "$unprofiled"
+  rm -f "$built" "$spans" "$unprofiled" "$scored"
   return "$status"
 }
 
@@ -227,6 +230,7 @@ measure() {
   local out="$1"
   : > "$out"
   : > "$UNPROFILED"
+  : > "$SCORED"
   if [ "${#SURVIVING[@]}" -eq 0 ]; then
     return 0
   fi
@@ -276,17 +280,24 @@ CUR="$(mktemp)"
 RAW_OUT="$(mktemp)"
 RAW_ERR="$(mktemp)"
 UNPROFILED="$(mktemp)"
+SCORED="$(mktemp)"
 
-cleanup() { rm -f "$BASE_SPANS" "$CUR" "$RAW_OUT" "$RAW_ERR" "$UNPROFILED"; }
+cleanup() { rm -f "$BASE_SPANS" "$CUR" "$RAW_OUT" "$RAW_ERR" "$UNPROFILED" "$SCORED"; }
 trap cleanup EXIT
 
-head_crapper_spans "crap-check[go]" "$BASE_SPANS" ${SURVIVING[@]+"${SURVIVING[@]}"} || exit 2
 measure "$CUR" || exit $?
 if [ -s "$UNPROFILED" ]; then
   read_lines UNPROFILED_LIST < "$UNPROFILED"
   report_unprofiled "${UNPROFILED_LIST[@]}"
   exit "$EXIT_UNMEASURABLE"
 fi
+
+# HEAD's copies of only the files that got rows: ids carry no file, so a copy
+# the build leaves out (run_windows.go beside run_linux.go) would otherwise
+# stand in for the function that was measured.
+SCORED_LIST=()
+read_lines SCORED_LIST < "$SCORED"
+head_crapper_spans "crap-check[go]" "$BASE_SPANS" ${SCORED_LIST[@]+"${SCORED_LIST[@]}"} || exit 2
 
 # Join by "<pkg>.<func>" and classify. The bands, the coverage requirement and
 # the `package main` rule are lib/thresholds.py, shared with the other two

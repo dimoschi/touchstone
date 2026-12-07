@@ -52,7 +52,7 @@ CRAP_GO_TEST_COMMAND='go test ./internal/...' \
 
 Pick a package set that covers the function you changed and excludes anything requiring infrastructure you don't have locally. `{packages}` in the override is replaced with the changed packages, so a wrapper can keep the narrow default: `CRAP_GO_TEST_COMMAND='some-runner go test {packages}'`.
 
-`go test` gets `-timeout=30m` in place of its 10 minute default, unless `CRAP_GO_TEST_COMMAND` names its own `-timeout`. A suite that reaches a database can pass alone in minutes and still cross 10 minutes beside other test runs on the same machine. When a package does run past it, exit 4 says so and names the tests that were running, rather than a failing assertion.
+`go test` gets `-timeout=30m` in place of its 10 minute default, unless `CRAP_GO_TEST_COMMAND` or `GOFLAGS` names its own `-timeout`. A suite that reaches a database can pass alone in minutes and still cross 10 minutes beside other test runs on the same machine. When a package does run past it, exit 4 says so and names the tests that were running, rather than a failing assertion.
 
 HEAD's coverage is never measured, so a function whose complexity did not change reads `unchanged` even if this change removed the tests that covered it. Its row still shows its current coverage and CRAP, and over a threshold it is reported in the commit note as unchanged, not blocked.
 

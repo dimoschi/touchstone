@@ -106,6 +106,11 @@ gate CRAP_GO_TEST_COMMAND='go test -timeout=20m {packages}'
 expect_exit 0
 r=0; { grep -q -- '-timeout=20m' "$CALLS" && ! grep -q -- '-timeout=30m' "$CALLS"; } || r=1
 check "only the command's own -timeout: $(cat "$CALLS")" "$r"
+echo "case 4b: a timeout set in GOFLAGS keeps it"
+gate GOFLAGS=-timeout=20m
+expect_exit 0
+r=0; grep -q -- '-timeout=30m' "$CALLS" && r=1
+check "no -timeout=30m over GOFLAGS: $(cat "$CALLS")" "$r"
 git reset -q --hard HEAD
 
 echo "case 5: a test cut off by the timeout is reported as one, naming the test"
@@ -132,8 +137,29 @@ r=0; printf '%s\n' "$OUT" | grep -q 'timed out after 1s' || r=1
 check "says the run timed out" "$r"
 r=0; printf '%s\n' "$OUT" | grep -q 'TestSlow' || r=1
 check "names the test that was running" "$r"
-r=0; printf '%s\n' "$OUT" | grep -q 'nothing here imposes a timeout' && r=1
-check "does not claim nothing imposes a timeout" "$r"
+r=0; printf '%s\n' "$OUT" | grep -q 'stopped a package at its -timeout' || r=1
+check "reports a timeout, not a failed test" "$r"
+r=0; printf '%s\n' "$OUT" | grep -q 'NOT a flake' && r=1
+check "does not call a timeout a non-flake" "$r"
+git reset -q --hard HEAD
+
+echo "case 6: HEAD's copy of a file the build excludes is not compared"
+# Both files define alpha.Run; only run_a.go is built. HEAD's excluded copy,
+# read last, is the more complex one, so comparing against it would hide the rise in run_a.go.
+printf '//go:build !never\n\npackage alpha\n\nfunc Run(x int) int {\n\treturn x\n}\n' > alpha/run_a.go
+printf '//go:build never\n\npackage alpha\n\nfunc Run(x int) int {\n\tif x > 1 {\n\t\treturn 1\n\t}\n\tif x > 2 {\n\t\treturn 2\n\t}\n\tif x > 3 {\n\t\treturn 3\n\t}\n\treturn x\n}\n' > alpha/run_b.go
+git add alpha && commit tagged
+python3 - <<'PY'
+import pathlib
+p = pathlib.Path("alpha/run_a.go")
+p.write_text(p.read_text().replace('\treturn x\n}', '\tif x < 0 {\n\t\treturn 0\n\t}\n\treturn x\n}'))
+p = pathlib.Path("alpha/run_b.go")
+p.write_text(p.read_text() + '\nfunc Unused() {}\n')
+PY
+git add alpha
+gate
+expect_exit 1
+expect_row alpha.Run worsened
 git reset -q --hard HEAD
 
 echo ""

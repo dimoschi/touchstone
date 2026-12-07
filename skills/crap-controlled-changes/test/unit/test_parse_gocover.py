@@ -122,6 +122,16 @@ def test_a_file_the_build_leaves_out_is_scored_when_the_profile_holds_its_blocks
     assert out.read_text() == ""
 
 
+def test_the_scored_files_leave_out_the_unbuilt_and_the_unmeasured(tmp_path, capsys):
+    s = spans(tmp_path, ("a.go", 1, 5, 1, "m.A", "m"), ("a.go", 7, 9, 1, "m.B", "m"),
+              ("a_windows.go", 1, 5, 2, "m.A", "m"), ("b.go", 1, 5, 1, "m.C", "m"))
+    p = profile(tmp_path, f"{MOD}/a.go:2.2,4.3 1 1")
+    built = write(tmp_path, "built.txt", f"{tmp_path}/a.go\n{tmp_path}/b.go\n")
+    out = tmp_path / "scored.txt"
+    run(tmp_path, s, p, "--built", built, "--scored-out", str(out), "--root", str(tmp_path))
+    assert out.read_text() == "a.go\n"
+
+
 def test_without_an_unmeasured_file_asked_for_none_is_written(tmp_path):
     s = spans(tmp_path, ("a.go", 1, 5, 1, "m.A", "m"))
     p = profile(tmp_path, f"{MOD}/a.go:2.2,4.3 1 1")

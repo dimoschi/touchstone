@@ -2,7 +2,7 @@
 # shellcheck source=read-lines.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-lines.sh"
 # ignored-files.sh: shared diagnostic for gitignored files that contaminate a
-# measurement phase. Sourced by the per-language modules; not executable alone.
+# measurement phase. Sourced by the PHP module; not executable alone.
 #
 # An over-broad ignore rule (an unanchored `foo` in .gitignore also matches the
 # directory foo/) can hide generated code that the sources need to build. The PHP
