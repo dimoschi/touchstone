@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# The HEAD baseline measures only changed files that still exist in the current
-# tree. A deleted file has no current row, so its baseline row is never read,
-# and testing its package at HEAD is pure cost.
+# Only changed files that still exist in the current tree are measured. A
+# deleted file has no current row, so its package is never tested.
 
 set -uo pipefail
 
@@ -38,11 +37,10 @@ check() { # check <description> <condition-exit-status>
   if [ "$2" -eq 0 ]; then echo "  ok: $1"; else echo "  FAIL: $1"; failures=$((failures + 1)); fi
 }
 
-# The cache is off so that every phase that measures runs its tests.
 gate() {
   : > "$CALLS"
   STATUS=0
-  OUT="$(env -u CRAP_GO_TEST_COMMAND CRAP_BASELINE_CACHE=0 bash "$SCRIPT" 2>&1)" || STATUS=$?
+  OUT="$(env -u CRAP_GO_TEST_COMMAND bash "$SCRIPT" 2>&1)" || STATUS=$?
   RUNS="$(wc -l < "$CALLS" | tr -d ' ')"
   check "clean exit (exit $STATUS)" "$STATUS"
   [ "$STATUS" -eq 0 ] || printf '%s\n' "$OUT" | head -25 | sed 's/^/    | /'
@@ -55,7 +53,7 @@ expect_runs() { # expect_runs <n> <description>
 }
 
 # write_pkg <dir> <func> <n>: a half-tested <func>, whose "unchanged" tag needs
-# a baseline row, and n small tested functions.
+# HEAD's row for it, and n small tested functions.
 write_pkg() {
   local dir="$1" fn="$2" n="$3" i
   mkdir -p "$dir"
@@ -77,14 +75,14 @@ write_pkg alpha Sign 0
 write_pkg beta Step 0
 git add . && commit base
 
-echo "case 1: a deleted package is not tested at HEAD"
+echo "case 1: a deleted package is not tested"
 write_pkg alpha Sign 1 && git rm -rq beta && git add alpha
 gate
-expect_runs 2 "baseline and change of alpha measured"
+expect_runs 1 "the change of alpha measured"
 r=0; grep -q beta "$CALLS" && r=1
 check "no go test run names beta" "$r"
 r=0; printf '%s\n' "$OUT" | grep -qE '^alpha\.Sign .*\(unchanged\)' || r=1
-check "alpha.Sign still reads unchanged against its baseline" "$r"
+check "alpha.Sign still reads unchanged against HEAD" "$r"
 git reset -q --hard HEAD
 
 echo "case 2: a change that only deletes Go files runs no tests"
@@ -96,7 +94,7 @@ git reset -q --hard HEAD
 echo "case 3: a file removed from the index but kept in the checkout is measured"
 git rm -q --cached beta/beta.go
 gate
-expect_runs 2 "baseline and change of beta measured"
+expect_runs 1 "the change of beta measured"
 r=0; printf '%s\n' "$OUT" | grep -qE '^beta\.Step ' || r=1
 check "beta.Step has a row" "$r"
 git reset -q --hard HEAD

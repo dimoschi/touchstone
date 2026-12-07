@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# The Go gate runs the changed packages' tests, not the whole module, and
-# measures the HEAD baseline once per tree, package set and build configuration
-# rather than on every run.
+# The Go gate runs the changed packages' tests, not the whole module, and runs
+# them once per gate run.
 
 set -euo pipefail
 
@@ -41,11 +40,9 @@ cd "$FIXTURE_DIR"
 git reset --hard -q HEAD
 git clean -qfd
 BASELINE_HEAD="$(git rev-parse HEAD)"
-CACHE_DIR="$(git rev-parse --path-format=absolute --git-common-dir)/crap-check-profiles"
-rm -rf "$CACHE_DIR"
 
 COUNTER="$(mktemp)"
-trap 'rm -f "$COUNTER"; rm -rf "$CACHE_DIR"; git -C "$FIXTURE_DIR" reset --hard -q "$BASELINE_HEAD"' EXIT
+trap 'rm -f "$COUNTER"; git -C "$FIXTURE_DIR" reset --hard -q "$BASELINE_HEAD"' EXIT
 # Counts how many times the coverage suite ran: one line per invocation.
 COUNTING="echo run >> $COUNTER; go test ./internal/..."
 runs() { wc -l < "$COUNTER" | tr -d ' '; }
@@ -84,39 +81,18 @@ printf '%s\n' "$OUT" | sed 's/^/    | /'
 [ "$STATUS" -eq 0 ] && check "clean exit" pass || check "clean exit (exit $STATUS, want 0)" fail
 printf '%s' "$OUT" | grep -qF "calc.Branchy" && check "measured Branchy" pass || check "measured Branchy" fail
 git reset --hard -q HEAD
-rm -rf "$CACHE_DIR"
 
-echo "case 2: a second run against the same HEAD reuses the baseline"
+echo "case 2: every run tests the change once"
 stage_function_change
 run_gate CRAP_GO_TEST_COMMAND="$COUNTING"
 first="$OUT"
-[ "$(runs)" -eq 2 ] && check "first run measures baseline and change" pass || check "first run: $(runs) test runs, want 2" fail
+[ "$(runs)" -eq 1 ] && check "first run tests once" pass || check "first run: $(runs) test runs, want 1" fail
 run_gate CRAP_GO_TEST_COMMAND="$COUNTING"
-[ "$(runs)" -eq 3 ] && check "second run measures only the change" pass || check "second run: $(runs) test runs in total, want 3" fail
-[ "$OUT" = "$first" ] && check "same verdict from the cached baseline" pass || check "verdict changed with a cached baseline" fail
-
-echo "case 3: disabling the cache measures the baseline again"
-run_gate CRAP_GO_TEST_COMMAND="$COUNTING" CRAP_BASELINE_CACHE=0
-[ "$(runs)" -eq 5 ] && check "baseline measured" pass || check "$(runs) test runs in total, want 5" fail
-
-echo "case 4: a new HEAD measures its own baseline"
+[ "$(runs)" -eq 2 ] && check "second run tests once" pass || check "second run: $(runs) test runs in total, want 2" fail
+[ "$OUT" = "$first" ] && check "same verdict both times" pass || check "verdict changed between identical runs" fail
 git reset --hard -q HEAD
-printf '\n// Note is unrelated to the change.\nconst Note = "x"\n' >> internal/types.go
-git add internal/types.go
-fixture_commit "scratch: move HEAD"
-stage_function_change
-run_gate CRAP_GO_TEST_COMMAND="$COUNTING"
-[ "$(runs)" -eq 7 ] && check "baseline measured for the new HEAD" pass || check "$(runs) test runs in total, want 7" fail
-git reset --hard -q "$BASELINE_HEAD"
 
-echo "case 5: a different test command does not reuse the baseline"
-stage_function_change
-run_gate CRAP_GO_TEST_COMMAND="$COUNTING -count=1"
-[ "$(runs)" -eq 9 ] && check "baseline measured for the new command" pass || check "$(runs) test runs in total, want 9" fail
-git reset --hard -q HEAD
-rm -rf "$CACHE_DIR"
-
-echo "case 6: an override narrows through {packages}"
+echo "case 3: an override narrows through {packages}"
 stage_function_change
 run_gate CRAP_GO_TEST_COMMAND="go test {packages}"
 printf '%s\n' "$OUT" | sed 's/^/    | /'
@@ -124,4 +100,4 @@ printf '%s\n' "$OUT" | sed 's/^/    | /'
 printf '%s' "$OUT" | grep -qF "calc.Branchy" && check "measured Branchy" pass || check "measured Branchy" fail
 
 echo ""
-if [ "$failures" -eq 0 ]; then echo "OK (6 cases)"; else echo "FAILED: $failures assertion(s)"; exit 1; fi
+if [ "$failures" -eq 0 ]; then echo "OK (3 cases)"; else echo "FAILED: $failures assertion(s)"; exit 1; fi

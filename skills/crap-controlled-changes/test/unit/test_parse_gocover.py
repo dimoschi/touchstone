@@ -102,15 +102,6 @@ def test_a_file_the_profile_never_mentions_is_unmeasured_not_zero(tmp_path, caps
     assert out.read_text() == "b.go\n"
 
 
-def test_zero_filling_keeps_an_unmeasured_file_as_untested_and_still_lists_it(tmp_path, capsys):
-    s = spans(tmp_path, ("b.go", 1, 5, 2, "m.B", "m"))
-    p = profile(tmp_path, f"{MOD}/a.go:2.2,4.3 1 1")
-    out = tmp_path / "unmeasured.txt"
-    run(tmp_path, s, p, "--zero-fill-unmeasured", "--unmeasured-out", str(out))
-    assert capsys.readouterr().out == "m.B m 2 0.0 6.0\n"
-    assert out.read_text() == "b.go\n"
-
-
 def test_a_file_the_build_leaves_out_is_neither_scored_nor_unmeasured(tmp_path, capsys):
     s = spans(tmp_path, ("a.go", 1, 5, 1, "m.A", "m"), ("a_windows.go", 1, 5, 2, "m.W", "m"))
     p = profile(tmp_path, f"{MOD}/a.go:2.2,4.3 1 1")

@@ -126,7 +126,7 @@ CRAP_PY_PROJECT_DIR="services/api services/worker" crap-check.sh
 
 ## Performance
 
-The configured pytest suite runs **twice** (baseline + current), once per project that holds a changed file the change keeps. A project whose changed files were all deleted is not tested, and a change that only deletes Python files runs no tests. Scope the suite via:
+The configured pytest suite runs **once**, per project that holds a changed file the change keeps. HEAD is only parsed: crapper reads HEAD's copy of each changed file, and a function tags `new` if HEAD lacks it, `worsened` if its complexity rose, else `unchanged`. So a function whose tests this change removed, with its code untouched, reads `unchanged`. A project whose changed files were all deleted is not tested, and a change that only deletes Python files runs no tests. Scope the suite via:
 
 ```bash
 CRAP_PY_PYTEST_ARGS="tests/unit -k somepattern" crap-check.sh
@@ -222,17 +222,10 @@ change your suite cannot detect.
   Without it, lines that resume after an `await` crossing that boundary, e.g. a
   FastAPI handler's `return SomeResponse(...)`, read as missed even though the
   test exercised them, and new/renamed functions trip a false `NEEDS_TESTS`.
-- **`coverage json` itself failing (import error, collection error) is a
-  warning, not a hard failure, only in the baseline phase.** There every
-  changed file reads as unmeasured, and the baseline zero-fills those rows
-  instead of dropping them, so a function unchanged since HEAD still tags
-  `unchanged` rather than a false `new`. The current phase has no baseline to
-  fall back to: every changed file goes through the same could-not-measure
-  path as the "never imported by any test" caveat above and exits 4, whether
-  the whole suite failed to collect or only one file went unmeasured -- it is
-  one mechanism, not two. When gitignored `.py` files are present the warning
-  names them: `git stash --include-untracked` does not stash ignored files, so
-  they survive from the current tree into the baseline. See the same section
-  in `go.md` for the full explanation. crap-check honors the project config,
+- **`coverage json` itself failing (import error, collection error)** sends
+  every changed file through the same could-not-measure path as the "never
+  imported by any test" caveat above, and exits 4, whether the whole suite
+  failed to collect or only one file went unmeasured -- it is one mechanism,
+  not two. crap-check honors the project config,
   so fix it in `[tool.coverage.run]`, not in the tool. (Symptom: every async
   handler reads ~50% while directly-awaited service/repo functions read 100%.)

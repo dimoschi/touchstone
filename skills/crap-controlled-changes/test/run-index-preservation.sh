@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# run-index-preservation.sh: regression test for the stash/restore mechanic
-# shared identically by all three crap-check-<lang> modules.
+# run-index-preservation.sh: regression test for the stash/restore mechanic the
+# PHP module uses, kept for all three crap-check-<lang> modules so a baseline
+# that comes to touch the tree again is caught the same way.
 #
 # Running a module must leave the git index byte-for-byte unchanged: files
 # staged before stay staged (including files with a MIX of staged and unstaged
@@ -10,7 +11,7 @@
 # pins the correct behavior.
 #
 # The external toolchains (go, phpunit, coverage, crapper) are stubbed so the test
-# is hermetic and exercises only the stash push -> baseline -> restore path,
+# is hermetic and exercises only the module's baseline and current phases,
 # which is where the corruption lived. No real Go/PHP/Python tooling is needed.
 
 set -euo pipefail
@@ -25,8 +26,8 @@ STUBS="$(mktemp -d)"
 WORKROOT="$(mktemp -d)"
 trap 'rm -rf "$STUBS" "$WORKROOT"' EXIT
 
-# Stubs let each module run past its tool-availability guards and reach the
-# stash/restore path without a real toolchain; measured scores are irrelevant.
+# Stubs let each module run past its tool-availability guards without a real
+# toolchain; measured scores are irrelevant.
 cat > "$STUBS/go" <<'SH'
 #!/bin/sh
 exit 0

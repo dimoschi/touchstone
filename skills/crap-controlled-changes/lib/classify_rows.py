@@ -53,11 +53,30 @@ def score(row):
     return 0.0 if row["crap"] == "n/a" else float(row["crap"])
 
 
+def parse_spans(text, layout):
+    """{function id: row} from lib/crapper_spans.py's rows: complexity, no coverage."""
+    rows = {}
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if len(fields) < 6:
+            continue
+        file, cc, name = fields[0], fields[3], fields[4]
+        fid = name if LAYOUTS[layout]["packaged"] else f"{file}::{name}"
+        rows[fid] = {"id": fid, "cc": cc}
+    return rows
+
+
 def tag(row, base):
-    """Whether this branch added the function, worsened it, or left it alone."""
+    """Whether this branch added the function, worsened it, or left it alone.
+
+    A baseline from spans alone has no coverage, so it can only see complexity:
+    a function whose tests were cut without touching its code reads unchanged.
+    """
     was = base.get(row["id"])
     if was is None:
         return "new"
+    if "crap" not in was:
+        return "worsened" if float(row["cc"]) > float(was["cc"]) else "unchanged"
     return "worsened" if score(row) > score(was) + EPS else "unchanged"
 
 
@@ -74,7 +93,16 @@ def format_row(row, status, tag_name, width):
 def classify(base_text, cur_text, layout, th):
     """One report row per measured function, current joined onto baseline."""
     packaged, sep = LAYOUTS[layout]["packaged"], LAYOUTS[layout]["sep"]
-    base = parse_rows(base_text, packaged, sep)
+    return _classify(parse_rows(base_text, packaged, sep), cur_text, layout, th)
+
+
+def classify_against_spans(spans_text, cur_text, layout, th):
+    """classify, against HEAD's function spans instead of a measured baseline."""
+    return _classify(parse_spans(spans_text, layout), cur_text, layout, th)
+
+
+def _classify(base, cur_text, layout, th):
+    packaged, sep = LAYOUTS[layout]["packaged"], LAYOUTS[layout]["sep"]
     rows = []
     for row in parse_rows(cur_text, packaged, sep).values():
         tag_name = tag(row, base)
@@ -89,16 +117,22 @@ def classify(base_text, cur_text, layout, th):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", required=True)
+    baseline = parser.add_mutually_exclusive_group(required=True)
+    baseline.add_argument("--base")
+    baseline.add_argument("--base-spans")
     parser.add_argument("--current", required=True)
     parser.add_argument("--layout", choices=sorted(LAYOUTS), required=True)
     parser.add_argument("--repo-root", required=True)
     args = parser.parse_args(argv)
     # An unreadable measurement raises rather than reporting no rows: every
     # caller treats an empty row set as "nothing to score, clean pass".
-    base, current = Path(args.base).read_text(), Path(args.current).read_text()
+    current = Path(args.current).read_text()
     th = thresholds.load(args.repo_root)
-    for row in classify(base, current, args.layout, th):
+    if args.base_spans:
+        rows = classify_against_spans(Path(args.base_spans).read_text(), current, args.layout, th)
+    else:
+        rows = classify(Path(args.base).read_text(), current, args.layout, th)
+    for row in rows:
         print(row)
     return 0
 

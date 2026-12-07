@@ -29,7 +29,7 @@ which runs under `run-python-tests.sh` instead.
 `skills/crap-controlled-changes/test/unit/`, then enforces a 90% combined floor. These
 suites drive every module in-process (calling `main()` directly, never `subprocess`),
 which is what lets `coverage run -m pytest` see them: the CRAP gate's own Python module
-runs the configured suite twice per commit, so a suite that only worked via a subprocess
+runs the configured suite on every commit, so a suite that only worked via a subprocess
 round-trip would need parallel coverage collection this repo does not configure. Neither
 coverage nor pytest need to be importable in the active environment; set `CRAP_PY_RUN`
 to a launcher (e.g. `uv run --no-project --with coverage>=7.13.1 --with pytest --`, no

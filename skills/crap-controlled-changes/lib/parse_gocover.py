@@ -2,7 +2,7 @@
 """Join crapper's Go function spans with a `go test -coverprofile` into CRAP rows.
 
 Usage: parse_gocover.py <spans.tsv> <profile> <modpath> <moddir>
-           [--root DIR --built FILE] [--unmeasured-out FILE] [--zero-fill-unmeasured]
+           [--root DIR --built FILE] [--unmeasured-out FILE]
 
   spans.tsv   lib/crapper_spans.py's rows for the changed files, repo-relative
   profile     the module's coverage profile; its paths start with <modpath>
@@ -14,8 +14,6 @@ Usage: parse_gocover.py <spans.tsv> <profile> <modpath> <moddir>
               with tags or a GOOS `go list` does not see
   --unmeasured-out
               where to write the changed files the profile has no block for
-  --zero-fill-unmeasured
-              score those at 0.0% instead of dropping them (the HEAD baseline)
 
 Emits one space-separated row per function:
   <pkg>.<func> <pkg> <complexity> <coverage> <crap>
@@ -112,7 +110,6 @@ def _arguments(argv):
     parser.add_argument("--root")
     parser.add_argument("--built")
     parser.add_argument("--unmeasured-out")
-    parser.add_argument("--zero-fill-unmeasured", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -138,7 +135,7 @@ def main(argv=None):
     if args.unmeasured_out:
         with open(args.unmeasured_out, "w") as handle:
             handle.writelines(f"{file}\n" for file in unmeasured)
-    for line in rows(spans, blocks, set() if args.zero_fill_unmeasured else set(unmeasured)):
+    for line in rows(spans, blocks, set(unmeasured)):
         print(line)
     return 0
 

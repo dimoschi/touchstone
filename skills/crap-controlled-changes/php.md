@@ -41,7 +41,7 @@ Apply the Decision Policy in `SKILL.md` to the output. The PHP module emits the 
 
 ## Performance
 
-The configured PHPUnit suite runs **twice** (baseline + current), unless the change only deletes PHP files, which runs it in neither phase. On a large Laravel app this can be slow. Scope the suite via:
+The configured PHPUnit suite runs **twice** (baseline + current), unless the change only deletes PHP files, which runs it in neither phase. PHP is the one module that still does: its complexity comes from PHPUnit's Clover report, so HEAD's complexity cannot be read without running HEAD's suite. Go and Python parse HEAD instead and test once. On a large Laravel app this can be slow. Scope the suite via:
 
 ```bash
 PHPUNIT_ARGS="--testsuite=Unit" crap-check.sh
@@ -50,6 +50,19 @@ PHPUNIT_ARGS="--testsuite=Unit" crap-check.sh
 Other useful scopings: `--filter=ClassNameOrPattern`, `--group=somegroup`, or pointing at a specific test directory.
 
 If `vendor/bin/phpunit` isn't where the helper looks, override with `PHPUNIT_BIN=path/to/phpunit`.
+
+### If the baseline fails to build but HEAD is fine
+
+`git stash push --include-untracked` stashes untracked files but **not ignored** ones (that needs `--all`). During the baseline phase the working tree therefore holds HEAD's sources alongside the current tree's *ignored* files. If an over-broad `.gitignore` rule is hiding generated code, that mixture may not compile, and the failure looks like it is HEAD's fault when it isn't.
+
+The classic case: an unanchored rule meant for a build binary, say `myapp`, also matches the directory `src/myapp/`, so every generated file in it is ignored. The baseline then builds HEAD's sources against the current tree's regenerated ones.
+
+When ignored source files are present, the diagnostic names them and labels the phase `baseline (HEAD) + N ignored files from working tree`. The fix is in the repo, not the gate:
+
+- Track the generated files if they are needed to build, or
+- Anchor the ignore rule (`/myapp` rather than `myapp`).
+
+The gate deliberately does **not** use `git stash push --all`. That would hide the underlying problem, and stashing build caches, vendored trees, and `.env` files is slow and risks losing them. Reporting is safer than hiding.
 
 ## Manual Equivalent (if the helper is unavailable)
 

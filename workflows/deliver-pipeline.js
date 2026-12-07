@@ -29,7 +29,7 @@ export const meta = {
 // against the manifest in scripts/check-version-bump.sh, so drift is a
 // gate's job rather than something this script verifies about itself.
 const PLUGIN_NAME = 'touchstone'
-const PIPELINE_VERSION = '0.40.7'
+const PIPELINE_VERSION = '0.41.0'
 // The plugin's gates are this skill's scripts. A user or project skill with the
 // bare name can resolve first and run an older copy of the gates, whose result
 // would then be read as this version's, so prompts name the namespaced skill.
@@ -2819,7 +2819,7 @@ const impl = await treeAgent(
   `repo's own test command. Commit with crap-commit.sh ${wt.path} -m "...", ` +
   `which runs the gate itself and refuses if it is red; do not run ` +
   `crap-check.sh first, since that doubles a check that already runs the ` +
-  `suite twice, and do not use either as your test loop. Run it in the ` +
+  `suite, and do not use either as your test loop. Run it in the ` +
   `foreground with a Bash timeout of 600000; never background it and wait ` +
   `with sleep. Follow its NEXT_ACTION until green. Commit signed, in as many ` +
   `commits as the work naturally takes. Never run ` +

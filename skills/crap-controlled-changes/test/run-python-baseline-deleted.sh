@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The HEAD baseline measures only changed files that still exist in the current
-# tree. A project whose changed files were all deleted has no current row, so
-# running its suite at HEAD is pure cost.
+# The suite runs once, on the change, and only for projects with a changed file
+# that still exists. A project whose changed files were all deleted has no row
+# to measure, so its suite never runs.
 
 set -uo pipefail
 
@@ -56,11 +56,11 @@ expect_runs() { # expect_runs <n> <description>
   check "$2 ($RUNS pytest runs, want $1)" "$r"
 }
 
-echo "case 1: a project whose changed file was deleted is not tested at HEAD"
+echo "case 1: a project whose changed file was deleted is not tested"
 cp "$FIXTURE_SRC/current/projA/calc.py" projA/src/calc.py
 git add projA/src/calc.py && git rm -q projB/src/calc.py
 gate
-expect_runs 2 "baseline and change of projA measured"
+expect_runs 1 "the change of projA measured"
 r=0; grep -q '/projB$' "$CALLS" && r=1
 check "no pytest run in projB" "$r"
 r=0; printf '%s\n' "$OUT" | grep -qF 'projA/src/calc.py::add' || r=1
