@@ -37,6 +37,11 @@ def test_a_function_that_scores_worse_is_worsened():
     assert parsed(row)["tag"] == "worsened"
 
 
+def test_a_full_baseline_sees_lost_coverage_at_the_same_complexity():
+    [row] = plain("mod.py::f\t3\t100.0\t3.0", "mod.py::f\t3\t0.0\t12.0")
+    assert parsed(row)["tag"] == "worsened"
+
+
 def test_a_score_that_barely_moves_is_not_worsened():
     [row] = plain("mod.py::f\t3\t100.0\t3.00", "mod.py::f\t3\t100.0\t3.02")
     assert parsed(row)["tag"] == "unchanged"
