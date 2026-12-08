@@ -138,6 +138,15 @@ def test_heads_copy_is_compared_for_a_built_file_left_with_no_function(tmp_path)
         ["a.go", "consts.go"]
 
 
+def test_without_a_build_list_every_changed_file_is_compared(tmp_path):
+    s = spans(tmp_path, ("a.go", 1, 5, 1, "m.A", "m"))
+    p = profile(tmp_path, f"{MOD}/a.go:2.2,4.3 1 1")
+    changes = write(tmp_path, "changed.txt", "a.go\nconsts.go\n")
+    out = tmp_path / "compared.txt"
+    run(tmp_path, s, p, "--changed", changes, "--compared-out", str(out))
+    assert out.read_text() == "a.go\nconsts.go\n"
+
+
 def test_heads_copy_is_not_compared_for_a_file_the_build_leaves_out(tmp_path):
     assert compared(tmp_path, ["a.go", "a_windows.go"], ["a.go"], "a.go") == ["a.go"]
 
