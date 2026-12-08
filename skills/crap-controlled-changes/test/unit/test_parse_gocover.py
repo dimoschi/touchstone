@@ -122,14 +122,29 @@ def test_a_file_the_build_leaves_out_is_scored_when_the_profile_holds_its_blocks
     assert out.read_text() == ""
 
 
-def test_the_scored_files_leave_out_the_unbuilt_and_the_unmeasured(tmp_path, capsys):
-    s = spans(tmp_path, ("a.go", 1, 5, 1, "m.A", "m"), ("a.go", 7, 9, 1, "m.B", "m"),
-              ("a_windows.go", 1, 5, 2, "m.A", "m"), ("b.go", 1, 5, 1, "m.C", "m"))
-    p = profile(tmp_path, f"{MOD}/a.go:2.2,4.3 1 1")
-    built = write(tmp_path, "built.txt", f"{tmp_path}/a.go\n{tmp_path}/b.go\n")
-    out = tmp_path / "scored.txt"
-    run(tmp_path, s, p, "--built", built, "--scored-out", str(out), "--root", str(tmp_path))
-    assert out.read_text() == "a.go\n"
+def compared(tmp_path, changed, built_files, *blocks):
+    s = spans(tmp_path, ("a.go", 1, 5, 1, "m.A", "m"))
+    p = profile(tmp_path, *(f"{MOD}/{file}:2.2,4.3 1 1" for file in blocks))
+    built = write(tmp_path, "built.txt", "".join(f"{tmp_path}/{f}\n" for f in built_files))
+    changes = write(tmp_path, "changed.txt", "".join(f"{f}\n" for f in changed))
+    out = tmp_path / "compared.txt"
+    run(tmp_path, s, p, "--built", built, "--root", str(tmp_path),
+        "--changed", changes, "--compared-out", str(out))
+    return out.read_text().splitlines()
+
+
+def test_heads_copy_is_compared_for_a_built_file_left_with_no_function(tmp_path):
+    assert compared(tmp_path, ["a.go", "consts.go"], ["a.go", "consts.go"], "a.go") == \
+        ["a.go", "consts.go"]
+
+
+def test_heads_copy_is_not_compared_for_a_file_the_build_leaves_out(tmp_path):
+    assert compared(tmp_path, ["a.go", "a_windows.go"], ["a.go"], "a.go") == ["a.go"]
+
+
+def test_heads_copy_is_compared_for_an_unbuilt_file_the_profile_measured(tmp_path):
+    assert compared(tmp_path, ["a_integration.go"], [], "a_integration.go") == \
+        ["a_integration.go"]
 
 
 def test_without_an_unmeasured_file_asked_for_none_is_written(tmp_path):

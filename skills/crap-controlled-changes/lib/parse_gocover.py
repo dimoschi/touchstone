@@ -2,7 +2,8 @@
 """Join crapper's Go function spans with a `go test -coverprofile` into CRAP rows.
 
 Usage: parse_gocover.py <spans.tsv> <profile> <modpath> <moddir>
-           [--root DIR --built FILE] [--unmeasured-out FILE] [--scored-out FILE]
+           [--root DIR --built FILE] [--unmeasured-out FILE]
+           [--changed FILE --compared-out FILE]
 
   spans.tsv   lib/crapper_spans.py's rows for the changed files, repo-relative
   profile     the module's coverage profile; its paths start with <modpath>
@@ -14,8 +15,11 @@ Usage: parse_gocover.py <spans.tsv> <profile> <modpath> <moddir>
               with tags or a GOOS `go list` does not see
   --unmeasured-out
               where to write the changed files the profile has no block for
-  --scored-out
-              where to write the changed files that got rows
+  --changed   the module's changed files, repo-relative, one per line
+  --compared-out
+              where to write the changed files whose HEAD copy rows are compared
+              with: those the build includes or the profile measured, with or
+              without functions now, so one a function moved out of still counts
 
 Emits one space-separated row per function:
   <pkg>.<func> <pkg> <complexity> <coverage> <crap>
@@ -112,16 +116,24 @@ def _arguments(argv):
     parser.add_argument("--root")
     parser.add_argument("--built")
     parser.add_argument("--unmeasured-out")
-    parser.add_argument("--scored-out")
+    parser.add_argument("--changed")
+    parser.add_argument("--compared-out")
     return parser.parse_args(argv)
 
 
-def wanted_spans(args, blocks):
-    spans = load_spans(args.spans)
+def kept_files(args, blocks):
+    """Whether a changed file is scored: the build includes it, or the profile measured it."""
     if not args.built:
-        return spans
+        return lambda file: True
     built = built_files(args.built, args.root)
-    return [span for span in spans if span[0] in blocks or built(span[0])]
+    return lambda file: file in blocks or built(file)
+
+
+def write_compared(args, kept):
+    with open(args.changed) as handle:
+        changed = [line.strip() for line in handle if line.strip()]
+    with open(args.compared_out, "w") as handle:
+        handle.writelines(f"{file}\n" for file in changed if kept(file))
 
 
 def rows(spans, blocks, dropped):
@@ -133,14 +145,14 @@ def rows(spans, blocks, dropped):
 def main(argv=None):
     args = _arguments(argv)
     blocks = load_blocks(args.profile, args.modpath, args.moddir)
-    spans = wanted_spans(args, blocks)
+    kept = kept_files(args, blocks)
+    spans = [span for span in load_spans(args.spans) if kept(span[0])]
     unmeasured = unmeasured_files(spans, blocks)
     if args.unmeasured_out:
         with open(args.unmeasured_out, "w") as handle:
             handle.writelines(f"{file}\n" for file in unmeasured)
-    if args.scored_out:
-        with open(args.scored_out, "w") as handle:
-            handle.writelines(f"{file}\n" for file in sorted({span[0] for span in spans} - set(unmeasured)))
+    if args.compared_out:
+        write_compared(args, kept)
     for line in rows(spans, blocks, set(unmeasured)):
         print(line)
     return 0

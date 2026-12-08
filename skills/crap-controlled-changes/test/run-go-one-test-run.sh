@@ -141,6 +141,8 @@ r=0; printf '%s\n' "$OUT" | grep -q 'stopped a package at its -timeout' || r=1
 check "reports a timeout, not a failed test" "$r"
 r=0; printf '%s\n' "$OUT" | grep -q 'NOT a flake' && r=1
 check "does not call a timeout a non-flake" "$r"
+r=0; printf '%s\n' "$OUT" | grep -q 'no assertion failed' && r=1
+check "does not rule out a failure before the timeout" "$r"
 git reset -q --hard HEAD
 
 echo "case 6: HEAD's copy of a file the build excludes is not compared"
@@ -160,6 +162,17 @@ git add alpha
 gate
 expect_exit 1
 expect_row alpha.Run worsened
+git reset -q --hard HEAD
+
+echo "case 7: a function moved unchanged to another file is unchanged, not new"
+printf 'package alpha\n\nconst Limit = 3\n\nfunc Mv(x int) int {\n\tif x > Limit {\n\t\treturn 1\n\t}\n\treturn 0\n}\n' > alpha/split_a.go
+git add alpha && commit split
+printf 'package alpha\n\nconst Limit = 3\n' > alpha/split_a.go
+printf 'package alpha\n\nfunc Mv(x int) int {\n\tif x > Limit {\n\t\treturn 1\n\t}\n\treturn 0\n}\n' > alpha/split_b.go
+git add alpha
+gate
+expect_exit 0
+expect_row alpha.Mv unchanged
 git reset -q --hard HEAD
 
 echo ""

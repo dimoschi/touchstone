@@ -130,7 +130,7 @@ report_unmeasurable() {
     echo "  the CRAP gate did not run on this change."
     echo ""
     if [ -n "$timeout" ]; then
-      echo "  go test stopped a package at its -timeout; no assertion failed:"
+      echo "  go test stopped a package at its -timeout:"
       printf '%s\n' "$timeout" | sed 's/^/    /'
       echo "  A package that takes this long has usually been slowed by other test"
       echo "  runs on the machine. Re-run once they finish, or give the command a"
@@ -186,16 +186,19 @@ pkg_pattern() {
 #   <pkg>.<func> <pkg> <complexity> <coverage> <crap>
 # per function to $out. Returns $EXIT_UNMEASURABLE when `go list` fails and 2
 # when crapper does. Changed files the coverage profile has no block for are
-# appended to $UNPROFILED, and the files that got rows to $SCORED.
+# appended to $UNPROFILED, and those whose HEAD copy rows are compared with to
+# $COMPARED.
 score_module() {
   local out="$1" mod="$2" prof="$3" patterns_file="$4"
   shift 4
-  local patterns=() built spans unprofiled scored modpath status=0
+  local patterns=() built spans unprofiled changed compared modpath status=0
   read_lines patterns < "$patterns_file"
   built="$(mktemp)"
   spans="$(mktemp)"
   unprofiled="$(mktemp)"
-  scored="$(mktemp)"
+  changed="$(mktemp)"
+  compared="$(mktemp)"
+  printf '%s\n' "$@" > "$changed"
 
   # Which of the changed files the default build includes. A file a build
   # constraint leaves out (another GOOS, an ignore tag) has no block in the
@@ -216,11 +219,11 @@ score_module() {
     modpath="$(python3 "$SKILL_LIB/go_modules.py" modpath "$mod")"
     python3 "$SKILL_LIB/parse_gocover.py" "$spans" "$prof" "$modpath" "$mod" \
       --root "$REPO_ROOT" --built "$built" --unmeasured-out "$unprofiled" \
-      --scored-out "$scored" >> "$out" || status=$?
+      --changed "$changed" --compared-out "$compared" >> "$out" || status=$?
     cat "$unprofiled" >> "$UNPROFILED"
-    cat "$scored" >> "$SCORED"
+    cat "$compared" >> "$COMPARED"
   fi
-  rm -f "$built" "$spans" "$unprofiled" "$scored"
+  rm -f "$built" "$spans" "$unprofiled" "$changed" "$compared"
   return "$status"
 }
 
@@ -230,7 +233,7 @@ measure() {
   local out="$1"
   : > "$out"
   : > "$UNPROFILED"
-  : > "$SCORED"
+  : > "$COMPARED"
   if [ "${#SURVIVING[@]}" -eq 0 ]; then
     return 0
   fi
@@ -280,9 +283,9 @@ CUR="$(mktemp)"
 RAW_OUT="$(mktemp)"
 RAW_ERR="$(mktemp)"
 UNPROFILED="$(mktemp)"
-SCORED="$(mktemp)"
+COMPARED="$(mktemp)"
 
-cleanup() { rm -f "$BASE_SPANS" "$CUR" "$RAW_OUT" "$RAW_ERR" "$UNPROFILED" "$SCORED"; }
+cleanup() { rm -f "$BASE_SPANS" "$CUR" "$RAW_OUT" "$RAW_ERR" "$UNPROFILED" "$COMPARED"; }
 trap cleanup EXIT
 
 measure "$CUR" || exit $?
@@ -292,12 +295,13 @@ if [ -s "$UNPROFILED" ]; then
   exit "$EXIT_UNMEASURABLE"
 fi
 
-# HEAD's copies of only the files that got rows: ids carry no file, so a copy
-# the build leaves out (run_windows.go beside run_linux.go) would otherwise
-# stand in for the function that was measured.
-SCORED_LIST=()
-read_lines SCORED_LIST < "$SCORED"
-head_crapper_spans "crap-check[go]" "$BASE_SPANS" ${SCORED_LIST[@]+"${SCORED_LIST[@]}"} || exit 2
+# HEAD's copies of only the changed files the build includes: ids carry no
+# file, so a copy the build leaves out (run_windows.go beside run_linux.go)
+# would otherwise stand in for the function that was measured. A built file
+# left with no function stays in, since a function moved out of it is not new.
+COMPARED_LIST=()
+read_lines COMPARED_LIST < "$COMPARED"
+head_crapper_spans "crap-check[go]" "$BASE_SPANS" ${COMPARED_LIST[@]+"${COMPARED_LIST[@]}"} || exit 2
 
 # Join by "<pkg>.<func>" and classify. The bands, the coverage requirement and
 # the `package main` rule are lib/thresholds.py, shared with the other two
