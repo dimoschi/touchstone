@@ -10,8 +10,8 @@
 #
 # An override replaces the whole launcher, `python3` included, and is split into
 # words the way CRAP_PY_RUN is. It exists so the suites here can stand in for the
-# tool without a network; set to a real value it is also what the baseline cache
-# and the ledger fingerprint record, so a different tool never reads as the same.
+# tool without a network; set to a real value it is also what the ledger
+# fingerprint records, so a different tool never reads as the same.
 
 UV_PINNED_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$UV_PINNED_LIB/tool-versions.sh"
@@ -63,4 +63,26 @@ crapper_spans() {
   fi
   rm -f "$err"
   [ "$status" -eq 0 ] || return 2
+}
+
+# head_crapper_spans <gate> <out> <file>...: crapper_spans for HEAD's copy of
+# each repo-relative file HEAD has, run from the repo root. A file HEAD lacks
+# contributes no row. Nothing is checked out, so the working tree, the index and
+# the stash are never touched.
+head_crapper_spans() {
+  local gate="$1" out="$2" dir f present=() status=0
+  shift 2
+  : > "$out"
+  dir="$(mktemp -d)"
+  for f in "$@"; do
+    git cat-file -e "HEAD:$f" 2>/dev/null || continue
+    mkdir -p "$dir/$(dirname "$f")"
+    git cat-file blob "HEAD:$f" > "$dir/$f"
+    present+=("$f")
+  done
+  if [ "${#present[@]}" -gt 0 ]; then
+    crapper_spans "$gate" "$dir" "$out" "${present[@]}" || status=2
+  fi
+  rm -rf "$dir"
+  return "$status"
 }

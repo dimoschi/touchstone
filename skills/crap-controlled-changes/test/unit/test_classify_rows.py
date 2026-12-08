@@ -37,6 +37,11 @@ def test_a_function_that_scores_worse_is_worsened():
     assert parsed(row)["tag"] == "worsened"
 
 
+def test_a_full_baseline_sees_lost_coverage_at_the_same_complexity():
+    [row] = plain("mod.py::f\t3\t100.0\t3.0", "mod.py::f\t3\t0.0\t12.0")
+    assert parsed(row)["tag"] == "worsened"
+
+
 def test_a_score_that_barely_moves_is_not_worsened():
     [row] = plain("mod.py::f\t3\t100.0\t3.00", "mod.py::f\t3\t100.0\t3.02")
     assert parsed(row)["tag"] == "unchanged"
@@ -189,3 +194,52 @@ def test_an_unreadable_measurement_raises_rather_than_reporting_no_rows(tmp_path
 def test_every_measured_function_gets_exactly_one_row():
     out = plain("", "a.py::f\t1\t100.0\t1.0\nb.py::g\t2\t100.0\t2.0")
     assert [parsed(r)["id"] for r in out] == ["a.py::f", "b.py::g"]
+
+
+def against_spans(spans, current, layout="plain"):
+    return classify_rows.classify_against_spans(spans, current, layout, TH)
+
+
+def test_a_function_absent_from_heads_spans_is_new():
+    [row] = against_spans("other.py\t1\t3\t1\tg\t", "mod.py::f\t3\t100.0\t3.0")
+    assert parsed(row)["tag"] == "new"
+
+
+def test_a_function_at_heads_complexity_is_unchanged_whatever_its_coverage():
+    [row] = against_spans("mod.py\t1\t9\t5\tf\t", "mod.py::f\t5\t30.0\t13.6")
+    assert parsed(row)["tag"] == "unchanged"
+    assert parsed(row)["status"] == "HARD"
+
+
+def test_a_function_more_complex_than_at_head_is_worsened():
+    [row] = against_spans("mod.py\t1\t9\t4\tf\t", "mod.py::f\t5\t30.0\t13.6")
+    assert parsed(row) == {"id": "mod.py::f", "cc": "5", "cov": "30.0",
+                           "crap": "13.6", "status": "NEEDS_TESTS", "tag": "worsened"}
+
+
+def test_a_function_simpler_than_at_head_is_unchanged():
+    [row] = against_spans("mod.py\t1\t9\t6\tf\t", "mod.py::f\t5\t100.0\t5.0")
+    assert parsed(row)["tag"] == "unchanged"
+
+
+def test_a_go_span_joins_on_its_qualified_name():
+    [row] = against_spans("app/run.go\t3\t9\t3\tapp.Run\tapp", "app.Run app 4 100.0 4.0", "go")
+    assert parsed(row)["tag"] == "worsened"
+
+
+def test_the_cli_tags_against_spans(tmp_path, capsys):
+    (tmp_path / "spans.tsv").write_text("mod.py\t1\t9\t3\tf\t\n")
+    (tmp_path / "cur.tsv").write_text("mod.py::f\t3\t100.0\t3.0\n")
+    assert classify_rows.main(["--base-spans", str(tmp_path / "spans.tsv"),
+                               "--current", str(tmp_path / "cur.tsv"),
+                               "--layout", "plain", "--repo-root", str(tmp_path)]) == 0
+    assert parsed(capsys.readouterr().out.strip())["tag"] == "unchanged"
+
+
+def test_the_cli_refuses_both_baselines_at_once(tmp_path):
+    (tmp_path / "m.tsv").write_text("")
+    with pytest.raises(SystemExit):
+        classify_rows.main(["--base", str(tmp_path / "m.tsv"),
+                            "--base-spans", str(tmp_path / "m.tsv"),
+                            "--current", str(tmp_path / "m.tsv"),
+                            "--layout", "plain", "--repo-root", str(tmp_path)])

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Regression test: the gitignored-file diagnostic in the PHP and Python modules.
-#
-# Go's version is covered end to end by run-go-unmeasurable.sh (case E). PHP and
-# Python need a real phpunit / coverage toolchain to reach their warning, so the
-# toolchains are stubbed to produce no coverage, which is the trigger.
+# Regression test: the gitignored-file diagnostic in the PHP module, the one
+# module that still builds HEAD by stashing. It needs a real phpunit to reach its
+# warning, so phpunit is stubbed to produce no coverage, which is the trigger.
 #
 # Locks two things that broke during development:
 #   - the note must fire for the baseline phase, naming the ignored file
@@ -20,14 +18,6 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$STUBS" "$WORK"' EXIT
 
 printf '#!/bin/sh\nexit 0\n' > "$STUBS/phpunit"
-cat > "$STUBS/coverage" <<'SH'
-#!/bin/sh
-case "$1" in
-  --version) exit 0 ;;
-  json)      exit 1 ;;
-  *)         exit 0 ;;
-esac
-SH
 chmod +x "$STUBS"/*
 
 failures=0
@@ -102,17 +92,6 @@ expect_matches "explains --include-untracked" '\-\-include-untracked'
 expect_matches "reaches the current phase"   'phase: current \(working tree'
 expect_count   "note appears exactly once"   'NOTE: .* are gitignored' 1
 expect_count   "vendor stays out of it"      'vendor/pkg/dep\.php' 0
-
-echo "python: baseline names the ignored file, current does not repeat it"
-setup_repo "$WORK/py" py .venv
-run_module "$WORK/py" "$LIB/crap-check-python.sh" \
-  env CRAP_CRAPPER_RUN=true CRAP_PY_COMPLEXIPY=false
-printf '%s\n' "$OUT" | sed 's/^/    | /'
-expect_matches "labels the baseline phase" 'phase: baseline \(HEAD\) \+ 1 ignored file'
-expect_matches "lists the ignored file"    '^ +gen/mock\.py$'
-expect_matches "reaches the current phase" 'phase: current \(working tree'
-expect_count   "note appears exactly once" 'NOTE: .* are gitignored' 1
-expect_count   ".venv stays out of it"     '\.venv/pkg/dep\.py' 0
 
 echo ""
 if [ "$failures" -eq 0 ]; then

@@ -2,9 +2,8 @@
 # crap-check-python.sh: per-function CRAP report for staged Python changes.
 # Complexity and function spans from unclebob/crapper (lib/crapper_spans.py, run
 # through uv); per-function coverage from coverage.py's JSON. parse_python.py
-# joins them by (file, start_line). Mirrors the PHP module's
-# stash/baseline/restore/current/join/classify shape, plus a complexipy
-# cognitive-complexity advisory like the Go module's gocognit section.
+# joins them by (file, start_line), plus a complexipy cognitive-complexity
+# advisory like the Go module's gocognit section.
 #
 # Invoked by ../crap-check.sh after it determines Python files are staged.
 # Reads its file list from CRAP_FILES (newline-separated, repo-relative) if set;
@@ -26,13 +25,14 @@
 #      config only resolves from inside it, so this refuses (exit 2) and names
 #      it rather than silently measuring with the wrong config.
 #
-# The configured pytest suite runs twice (baseline + current) under coverage;
-# test failures are tolerated because coverage is wanted either way. Scope the
-# suite via CRAP_PY_PYTEST_ARGS on large codebases.
+# The configured pytest suite runs once, on the working tree, under coverage;
+# test failures are tolerated because coverage is wanted either way. HEAD is
+# only parsed, as the Go module's header explains. Scope the suite via
+# CRAP_PY_PYTEST_ARGS on large codebases.
 #
 # Exit codes: 0 measured (possibly zero functions), 2 setup problem (no uv,
-# crapper failed), 3 stash restore failed, 4 could not measure (a changed file
-# has no coverage data at all in the current phase; see EXIT_UNMEASURABLE below).
+# crapper failed), 4 could not measure (a changed file has no coverage data at
+# all; see EXIT_UNMEASURABLE below).
 #
 # Env overrides:
 #   CRAP_PY_RUN            - prefix for in-env commands (e.g. "poetry run", "uv run")
@@ -49,8 +49,6 @@ EXIT_UNMEASURABLE=4
 
 SKILL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SKILL_LIB/read-lines.sh"
-. "$SKILL_LIB/ignored-files.sh"
-. "$SKILL_LIB/repo-lock.sh"
 . "$SKILL_LIB/tool-versions.sh"
 . "$SKILL_LIB/uv-pinned.sh"
 
@@ -65,9 +63,8 @@ if [ "${#CHANGED[@]}" -eq 0 ] || [ -z "${CHANGED[0]}" ]; then
   exit 0
 fi
 
-# Read before the baseline stash puts HEAD's files back. Rows are built only
-# for files the current tree holds, and the baseline is read only as a lookup
-# for those rows, so neither phase measures a deleted file.
+# Rows are built only for files the current tree holds, and HEAD's spans are
+# read only as a lookup for those rows, so a deleted file is never measured.
 SURVIVING=() f=
 for f in "${CHANGED[@]}"; do
   [ -f "$f" ] && SURVIVING+=("$f")
@@ -205,44 +202,10 @@ for PDIR in "${PROJECT_DIRS[@]}"; do
   fi
 done
 
-STASHED=0
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  acquire_repo_lock python
-  git stash push -q --include-untracked -m "crap-check baseline" >/dev/null
-  STASHED=1
-fi
-
-restore() {
-  if [ "$STASHED" -eq 1 ]; then
-    # The baseline suite runs against HEAD's tree and can write to tracked
-    # files as it goes (a committed .coverage, a snapshot fixture, a cache).
-    # Those writes then collide with the pop and used to strand the user's
-    # entire change set in a stash they were told to sort out by hand. The
-    # baseline's own writes are worthless, so discard them first; only tracked
-    # files are touched, so nothing the stash holds is at risk.
-    git checkout -q -- . 2>/dev/null || true
-    # --index restores the staged/unstaged split; a plain `pop` reinstates every change as unstaged.
-    git stash pop --index -q >/dev/null || {
-      {
-        echo "crap-check[python]: FAILED TO RESTORE YOUR WORKING TREE."
-        echo "  Your changes are safe but still stashed. Recover them with:"
-        echo ""
-        echo "    git -C $(pwd) stash pop --index"
-        echo ""
-        echo "  If that reports a conflict, the file it names was also written by"
-        echo "  the test suite; discard that one file and retry the pop."
-      } >&2
-      exit 3
-    }
-    STASHED=0
-  fi
-}
-
-BASE_TSV="$(mktemp)"
+BASE_SPANS="$(mktemp)"
 CUR_TSV="$(mktemp)"
 COV_JSON="$(mktemp -t crap-py-cov.XXXXXX.json)"
 SPANS_TSV="$(mktemp)"
-BASE_UNMEASURED="$(mktemp)"
 CUR_UNMEASURED="$(mktemp)"
 
 clean_artifacts() {
@@ -254,10 +217,8 @@ clean_artifacts() {
 }
 
 cleanup() {
-  rm -f "$BASE_TSV" "$CUR_TSV" "$COV_JSON" "$SPANS_TSV" "$BASE_UNMEASURED" "$CUR_UNMEASURED"
+  rm -f "$BASE_SPANS" "$CUR_TSV" "$COV_JSON" "$SPANS_TSV" "$CUR_UNMEASURED"
   clean_artifacts
-  restore
-  release_repo_lock
 }
 trap cleanup EXIT
 
@@ -265,25 +226,19 @@ trap cleanup EXIT
 # Shared by the single- and multi-project cases in measure() below, so both
 # go through the identical logic; a single project is just the N=1 case.
 measure_dir() {
-  local out_tsv="$1" phase="$2" unmeasured_out="$3" project_dir="$4"
-  shift 4
+  local out_tsv="$1" unmeasured_out="$2" project_dir="$3"
+  shift 3
   local files=("$@")
 
   (cd "$project_dir" && $CRAP_PY_RUN coverage run -m pytest $CRAP_PY_PYTEST_ARGS) >/dev/null 2>&1 || true
   # `coverage json` failing means no data was collected at all (import error,
-  # collection error), not that tests failed. Every changed file reads as
-  # unmeasured below; the baseline phase zero-fills those rows instead of
-  # dropping them, the current phase does not (see the exit-4 check below).
+  # collection error), not that tests failed. Every changed file then reads as
+  # unmeasured, which is the exit-4 check below.
   if ! (cd "$project_dir" && $CRAP_PY_RUN coverage json -o "$COV_JSON") >/dev/null 2>&1; then
     echo '{}' > "$COV_JSON"
-    collect_ignored_files "$phase" '*.py' \
-      ':(glob,exclude)**/.venv/**' ':(glob,exclude)**/venv/**' \
-      ':(glob,exclude)**/site-packages/**' ':(glob,exclude)**/.tox/**'
     {
-      echo "crap-check[python]: coverage.py collected no data; this phase scored nothing."
-      echo "  phase: $phase$(ignored_files_phase_suffix)"
+      echo "crap-check[python]: coverage.py collected no data, so nothing was scored."
       echo "  project directory: $project_dir"
-      ignored_files_note
     } >&2
   fi
 
@@ -294,23 +249,17 @@ measure_dir() {
   # file with no functions, and so as a pass.
   crapper_spans "crap-check[python]" "$PWD" "$SPANS_TSV" "${files[@]}" || exit 2
 
-  # Baseline only: HEAD not measuring a file is not evidence its functions are
-  # new, so zero-fill instead of dropping the row. The current phase keeps
-  # dropping so the exit-4 check below still fires.
-  local zero_fill_flag=()
-  [ "$phase" = "$PHASE_BASELINE" ] && zero_fill_flag=(--zero-fill-unmeasured)
-
   CRAP_CHANGED_FILES="$(printf '%s\n' "${files[@]}")" \
     CRAP_REPO_ROOT="$PWD" \
     CRAP_COV_ROOT="$project_dir" \
     python3 "$SKILL_LIB/parse_python.py" "$SPANS_TSV" "$COV_JSON" \
-      --unmeasured-out "$unmeasured_out" "${zero_fill_flag[@]}" > "$out_tsv"
+      --unmeasured-out "$unmeasured_out" > "$out_tsv"
 
   rm -f "$project_dir/.coverage"
 }
 
 measure() {
-  local out_tsv="$1" phase="$2" unmeasured_out="$3"
+  local out_tsv="$1" unmeasured_out="$2"
   local existing=() f
   for f in ${SURVIVING[@]+"${SURVIVING[@]}"}; do
     [ -f "$f" ] && existing+=("$f")
@@ -322,7 +271,7 @@ measure() {
   fi
 
   if [ "${#PROJECT_DIRS[@]}" -eq 1 ]; then
-    measure_dir "$out_tsv" "$phase" "$unmeasured_out" "${PROJECT_DIRS[0]}" "${existing[@]}"
+    measure_dir "$out_tsv" "$unmeasured_out" "${PROJECT_DIRS[0]}" "${existing[@]}"
     clean_artifacts
     return
   fi
@@ -350,7 +299,7 @@ measure() {
 
     dtsv="$(mktemp)"
     dunm="$(mktemp)"
-    measure_dir "$dtsv" "$phase" "$dunm" "$pdir" "${dir_files[@]}"
+    measure_dir "$dtsv" "$dunm" "$pdir" "${dir_files[@]}"
     cat "$dtsv" >> "$out_tsv"
     cat "$dunm" >> "$unmeasured_out"
     rm -f "$dtsv" "$dunm"
@@ -359,23 +308,8 @@ measure() {
   clean_artifacts
 }
 
-measure "$BASE_TSV" "$PHASE_BASELINE" "$BASE_UNMEASURED"
-if [ -s "$BASE_UNMEASURED" ]; then
-  # HEAD never having measured a file is not this run's failure: the file may
-  # be new since HEAD, or only became imported by a test in the current
-  # change. The baseline zero-fills these rows instead of dropping them, so a
-  # function unchanged since HEAD still tags "unchanged" rather than a false
-  # "new", same shape as the "collected no data" warning above.
-  BASE_UNMEASURED_LIST=()
-  read_lines BASE_UNMEASURED_LIST < "$BASE_UNMEASURED"
-  {
-    echo "crap-check[python]: baseline (HEAD) has no coverage data for:"
-    printf '    %s\n' "${BASE_UNMEASURED_LIST[@]}"
-    echo "  Rows for these are zero-filled at 0% and compared normally, not tagged new."
-  } >&2
-fi
-restore
-measure "$CUR_TSV" "$PHASE_CURRENT" "$CUR_UNMEASURED"
+head_crapper_spans "crap-check[python]" "$BASE_SPANS" ${SURVIVING[@]+"${SURVIVING[@]}"} || exit 2
+measure "$CUR_TSV" "$CUR_UNMEASURED"
 
 if [ -s "$CUR_UNMEASURED" ]; then
   CUR_UNMEASURED_LIST=()
@@ -406,7 +340,7 @@ if [ -s "$CUR_UNMEASURED" ]; then
 fi
 
 CLASSIFIED="$(python3 "$SKILL_LIB/classify_rows.py" \
-  --base "$BASE_TSV" --current "$CUR_TSV" --layout plain --repo-root "$PWD")" || {
+  --base-spans "$BASE_SPANS" --current "$CUR_TSV" --layout plain --repo-root "$PWD")" || {
   echo "crap-check[python]: FAILED TO MEASURE - the measured rows could not be classified." >&2
   echo "  No row was built, which is not the same as having nothing to score." >&2
   exit "$EXIT_UNMEASURABLE"

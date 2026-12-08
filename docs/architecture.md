@@ -50,7 +50,7 @@ All four gates use the same codes. Do not invent new ones.
 | 0 | green |
 | 1 | red, findings to act on |
 | 2 | setup problem (missing tool, not a repo, unsupported language) |
-| 3 | stash restore failed (CRAP language modules only) |
+| 3 | stash restore failed (the PHP CRAP module only) |
 | 4 | could not measure |
 | 5 | unscored source on the branch (`crap-check.sh`), or unrecorded paths (`--verify`) |
 
@@ -94,9 +94,8 @@ python3, so they stay testable without either tool installed.
 without a network. Without uv and without an override the gates exit 2 with a
 message. A tool that cannot be imported or run is exit 2 too, never an empty
 result: an empty list of functions is indistinguishable from a file with none.
-The crapper pin (or the override) is part of the ledger fingerprint for Go, and of
-the Go baseline cache key, so a different crapper never reads a score the old one
-produced.
+The crapper pin (or the override) is part of the ledger fingerprint for Go, so a
+different crapper never reads a score the old one produced.
 
 Coverage stays with the language's own tools (`coverage.py` for Python, `go test`
 for Go). A changed file with functions that its coverage run has no data for is
@@ -141,10 +140,15 @@ baseline and current measurements and prints the report rows. Both are shared by
 all three language modules.
 
 Rows come from the current measurement alone: the baseline is only a lookup by
-function id, for the new/worsened tag. A deleted file's baseline row is never
-read, so no module runs tests for one at HEAD. Go and Python measure, in both
-phases, only the changed files the current tree holds. PHP's suite is not scoped
-by file, so it skips both runs only when the change deletes every changed file.
+function id, for the new/worsened tag. Go and Python take that baseline from
+crapper's spans of HEAD's copy of each changed file (`--base-spans`), so they run
+their suite once and never build HEAD: a function is new if HEAD lacks it,
+worsened if its complexity rose, else unchanged. Running HEAD's suite as well
+doubled every commit to learn only whether an untouched function lost coverage,
+so that case now reads unchanged. PHP's complexity comes from PHPUnit's Clover
+report, which needs a run, so PHP still measures HEAD (`--base`). Only changed
+files the current tree holds are measured; PHP's suite is not scoped by file, so
+it skips both runs only when the change deletes every changed file.
 
 They used to be an awk program inside each of `crap-check-go.sh`,
 `crap-check-php.sh` and `crap-check-python.sh`, plus a fourth copy in

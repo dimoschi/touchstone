@@ -141,7 +141,7 @@ run_gate() {
   fi
 }
 
-# The static gates first: the CRAP gate runs the test suite twice. Failing on a
+# The static gates first: the CRAP gate runs the test suite. Failing on a
 # cheap gate first saves the expensive one when the diff adds code nothing can
 # reach, or a copy of code already there, anyway.
 run_gate "the dead-code gate" "$DEADCODE_CHECK"

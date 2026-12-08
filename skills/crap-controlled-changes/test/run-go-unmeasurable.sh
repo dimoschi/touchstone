@@ -248,11 +248,8 @@ teardown_ignored_generated_file() {
   git clean -qfd
 }
 
-echo "case E: an ignored file no longer contaminates the baseline"
-# The baseline is a worktree at HEAD, so ignored files are simply absent from it
-# rather than mixed in from the current tree. The contamination this case used to
-# assert cannot happen; an ignored file only breaks the baseline now if the
-# tracked sources need it to compile, which this fixture's does not.
+echo "case E: an ignored file in the tree does not stop a measurement"
+# HEAD is only parsed, never built, so an ignored file cannot break a HEAD build.
 setup_ignored_generated_file
 run_check "go test ./internal/..."
 printf '%s\n' "$OUT" | sed 's/^/    | /'

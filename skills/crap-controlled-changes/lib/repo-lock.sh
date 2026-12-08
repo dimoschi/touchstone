@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # repo-lock.sh: serialise gate runs that take their baseline by stashing.
-# Sourced by the per-language modules; not executable alone.
+# Sourced by the PHP module, the one that still stashes; not executable alone.
 #
 # The stash stack belongs to the repository, not the worktree: `git rev-parse
 # --git-common-dir` is the same path from every linked worktree. Two concurrent
 # baseline runs therefore push onto one stack and pop each other's tickets,
-# swapping staged changes between worktrees. The Go module avoids this entirely
-# by measuring its baseline in a throwaway worktree; php and python cannot,
-# because they run their suites in-tree and need gitignored vendor/ and .venv/,
-# so they serialise on this lock instead.
+# swapping staged changes between worktrees. The Go and Python modules only
+# parse HEAD, so they never stash; PHP runs its suite at HEAD in-tree, because
+# it needs gitignored vendor/, so it serialises on this lock instead.
 #
 # The lock is a directory, because mkdir is atomic across processes. It holds the
 # owner's pid so a run killed mid-stash does not wedge the repo forever.

@@ -24,8 +24,8 @@ The helper:
 
 1. Verifies you are inside a git repo (or that the given path is one) and that `go` is on PATH.
 2. Identifies changed `.go` files (excluding `_test.go`) from the staged diff.
-3. Checks HEAD out into a throwaway detached worktree and measures there (baseline), then measures your working tree (current). Your index and the stash are never touched, so concurrent runs in different worktrees cannot interfere.
-4. Joins the two outputs by `<pkg>.<func>` and prints one row per changed function:
+3. Runs the changed packages' tests once, on your working tree, and reads HEAD's copy of each changed file with crapper alone: nothing at HEAD is built or tested. Your index and the stash are never touched, so concurrent runs in different worktrees cannot interfere.
+4. Tags each function against HEAD's complexity (`new` if HEAD lacks it, `worsened` if its complexity rose, else `unchanged`) and prints one row per changed function:
 
    ```
    <pkg>.<Func>  complexity=<c>  coverage=<cov>%  CRAP=<score>  [OK|SOFT|HARD|NEEDS_TESTS|OK_MAIN|HARD_MAIN]  (new|unchanged|worsened)
@@ -41,7 +41,7 @@ Apply the Decision Policy in `SKILL.md` to the output.
 
 ### If the changed packages' tests can't pass locally
 
-Coverage comes from `go test` on the changed files' packages by default, run by the helper; crapper never runs tests here. Only those packages are tested: without `-coverpkg`, a package's coverage comes from its own tests alone, so no other package can move a changed function's score. A changed file the change deletes is left out of both phases, baseline included: it has no row to compare, so a package left with only deleted changed files is not tested, and a change that only deletes Go files runs no tests. If a changed package's own tests need a live service (Postgres, RabbitMQ, and the like), that command fails everywhere, every time, regardless of your change, and there is no trustworthy coverage to score.
+Coverage comes from `go test` on the changed files' packages by default, run by the helper; crapper never runs tests here. Only those packages are tested: without `-coverpkg`, a package's coverage comes from its own tests alone, so no other package can move a changed function's score. A changed file the change deletes is left out: it has no row to compare, so a package left with only deleted changed files is not tested, and a change that only deletes Go files runs no tests. If a changed package's own tests need a live service (Postgres, RabbitMQ, and the like), that command fails everywhere, every time, regardless of your change, and there is no trustworthy coverage to score.
 
 `crap-check-go.sh` treats this as a hard failure, not a silent pass: it exits non-zero and prints the run's stdout/stderr so you can see why. It fails on the coverage command's exit status, not just on an empty profile, because a partly failing suite still writes a profile for the packages that passed and scoring against that would be a false pass. Only the function reader of crapper is used for the same reason: its own coverage step reports every function at 0% when it collects none and exits 0. Override the test command with `CRAP_GO_TEST_COMMAND` to scope it to packages that can actually run:
 
@@ -52,22 +52,9 @@ CRAP_GO_TEST_COMMAND='go test ./internal/...' \
 
 Pick a package set that covers the function you changed and excludes anything requiring infrastructure you don't have locally. `{packages}` in the override is replaced with the changed packages, so a wrapper can keep the narrow default: `CRAP_GO_TEST_COMMAND='some-runner go test {packages}'`.
 
-Coverage profiles are cached under the git common dir (`crap-check-profiles/`), per package (per whole run under `CRAP_GO_TEST_COMMAND`, whose profile depends on the package set), keyed on the git tree measured, the test command, the Go version and build environment of the module, and the gate's own script. A `go.work` in the checkout is keyed by its path inside it. With `-coverpkg` in `GOFLAGS` a package's coverage depends on which packages were tested with it, so nothing is cached. Scoring always reruns. The baseline reads the cache, so a retry against the same HEAD runs the suite once, not twice. The next commit does too: a current run in a checkout that is exactly the index (no unstaged edits, no untracked files, no ignored files in or below a directory of tracked Go files) is stored under the index's tree, which is HEAD's once that index is committed, so only packages not measured on that tree are tested again. The key cannot see services the tests reach, or an ignored file outside the Go packages that a test reads: a database that was down when a profile was measured made its tests skip, and the cached profile keeps that. After fixing one, run once with `CRAP_BASELINE_CACHE=0`, which neither reads nor writes the cache.
+`go test` gets `-timeout=30m` in place of its 10 minute default, unless `CRAP_GO_TEST_COMMAND` or `GOFLAGS` names its own `-timeout`. A suite that reaches a database can pass alone in minutes and still cross 10 minutes beside other test runs on the same machine. When a package does run past it, exit 4 says so and names the tests that were running, rather than a failing assertion.
 
-### If the baseline fails to build but HEAD is fine
-
-`git stash push --include-untracked` stashes untracked files but **not ignored** ones (that needs `--all`). During the baseline phase the working tree therefore holds HEAD's sources alongside the current tree's *ignored* files. If an over-broad `.gitignore` rule is hiding generated code, that mixture may not compile, and the failure looks like it is HEAD's fault when it isn't.
-
-The classic case: an unanchored rule meant for a build binary, say `myapp`, also matches the directory `internal/myapp/`, so every generated mock in it is ignored. The baseline then builds HEAD's interfaces against the current tree's regenerated mocks.
-
-When ignored source files are present, the diagnostic names them and labels the phase `baseline (HEAD) + N ignored files from working tree`. The fix is in the repo, not the gate:
-
-- Track the generated files if they are needed to build (mocks, sqlc, protobuf), or
-- Anchor the ignore rule (`/myapp` rather than `myapp`).
-
-The gate deliberately does **not** use `git stash push --all`. That would hide the underlying problem, and stashing build caches, vendored trees, and `.env` files is slow and risks losing them. Reporting is safer than hiding.
-
-Note that the selection excludes in `crap-check.sh` (`*_test.go`, `*mock_*.go`, `*_mock.go`, `*.sql.go`, `*.pb.go`) control only which files get *scored*. They have no effect on the stash: an excluded file still sits in the working tree during the baseline and still has to compile.
+HEAD's coverage is never measured, so a function whose complexity did not change reads `unchanged` even if this change removed the tests that covered it. Its row still shows its current coverage and CRAP, and over a threshold it is reported in the commit note as unchanged, not blocked.
 
 ### Exit codes
 
@@ -75,7 +62,6 @@ Note that the selection excludes in `crap-check.sh` (`*_test.go`, `*mock_*.go`, 
 |------|---------|
 | 0 | Measured successfully (may be zero functions, e.g. a comment-only change) |
 | 2 | Setup problem (not a git repo, `go` or `uv` missing, crapper could not be run, missing module) |
-| 3 | Stash restore failed — resolve the working tree manually |
 | 4 | Could not measure: the coverage run failed, or the profile has no data for a changed file. Not a pass — see the printed diagnostic and consider `CRAP_GO_TEST_COMMAND` |
 | 5 | Nothing staged, but HEAD already touched supported-language source — you likely committed before running this. Re-stage or diff `HEAD~1..HEAD` manually |
 
@@ -92,11 +78,11 @@ Note that the selection excludes in `crap-check.sh` (`*_test.go`, `*mock_*.go`, 
      python3 lib/crapper_spans.py --root . path/to/changed.go > /tmp/spans.tsv
    python3 lib/parse_gocover.py /tmp/spans.tsv /tmp/cover.out "$(python3 lib/go_modules.py modpath .)" .
    ```
-3. For a baseline at HEAD, stash first (`git stash push --include-untracked`), repeat step 2, then `git stash pop`.
-4. Compare the two reports per `<pkg>.<func>`. Apply thresholds: ≤6 OK, (6, 8] SOFT, >8 HARD. For `package main`, use complexity only with threshold ≤5. All three are the repo's to change in `.crap-gated` (see SKILL.md).
+3. For HEAD, run `lib/crapper_spans.py` on `git show HEAD:<file>` copies of the same files; no tests.
+4. Tag each function: `new` if HEAD has no span for it, `worsened` if its complexity rose, else `unchanged`. Apply thresholds: ≤6 OK, (6, 8] SOFT, >8 HARD. For `package main`, use complexity only with threshold ≤5. All three are the repo's to change in `.crap-gated` (see SKILL.md).
 5. If the function is new or worsened and is undertested for its complexity, the status is `NEEDS_TESTS` regardless of CRAP — add tests first, do not refactor. The requirement is derived from the hard cap, about 18% at the default of 8.
 
-The helper exists to keep you from getting the stash dance and the join wrong.
+The helper exists to keep you from getting the join wrong.
 
 ## Signal C: What the mutation gate will do to your Go code
 
